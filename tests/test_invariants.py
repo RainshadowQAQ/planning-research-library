@@ -71,7 +71,24 @@ def test_no_filesystem_paths_leak_in_analysis_endpoints(tmp_path):
             assert str(tmp_path) not in r.text,endpoint
             assert '/home/' not in r.text and '/Users/' not in r.text,endpoint
 
+import re
+
 def test_web_js_files_pass_node_syntax_check():
     for js in sorted(WEB_DIR.glob('*.js')):
         res=subprocess.run(['node','--check',str(js)],capture_output=True,text=True)
         assert res.returncode==0,f'{js.name}: {res.stderr}'
+
+def test_root_markdown_local_links_resolve():
+    link_re=re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+    for md in (BASE/'README.md',BASE/'AGENTS.md'):
+        text=md.read_text(encoding='utf-8')
+        for target in link_re.findall(text):
+            if target.startswith(('http://','https://','mailto:','#')):continue
+            rel=target.split('#',1)[0]
+            assert (md.parent/rel).exists(),f'{md.name} has broken link: {target}'
+
+def test_agents_md_stays_within_context_budget():
+    agents=BASE/'AGENTS.md'
+    assert agents.exists()
+    assert agents.stat().st_size<=2500,'AGENTS.md exceeded 2.5 KB context budget; move enforceable rules into tests/types.'
+
