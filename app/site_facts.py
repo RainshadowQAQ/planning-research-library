@@ -3,22 +3,114 @@ import copy
 import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SAMPLE=Path(__file__).resolve().parent/'sample_data'/'ak1_265.json'
-QUESTIONS={'identity','use','scale','meaning','planning','history','unknowns'}
+QuestionId=Literal['identity','use','scale','meaning','planning','history','unknowns']
+ClaimNature=Literal['application_proposal','approved','department_comment','existing',
+                    'historical_record','lease_record','planning_limit','statutory_limit','derived_estimate']
+SourceStage=Literal['application','supplementary_information','department_comment','staff_paper',
+                    'meeting_discussion','meeting_decision','gazette_notice','other']
+AssertedBy=Literal['applicant','planning_department','town_planning_board','other_department','practitioner','unknown']
+ApproximationKind=Literal['exact','approximate','upper_bound','unknown']
+ReviewStatus=Literal['pending','user_confirmed_source_value','user_edited','removed']
+SourceFormat=Literal['pdf','json']
+IssueStatus=Literal['missing_document','not_researched','to_compare','resolved']
+QUESTIONS=set(QuestionId.__args__)
+
+class SourceRecord(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    title:str=Field(min_length=1)
+    format:SourceFormat
+    document_date:str=Field(min_length=1)
+    sha256:str=Field(min_length=64,max_length=64)
+    url:str=Field(min_length=1)
+
+class CitationRecord(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    source:str=Field(min_length=1)
+    page:int|None=Field(default=None,ge=1)
+    locator:str|None=None
+    json_path:str|None=None
+    excerpt:str|None=None
+    context_before:str=''
+    context_after:str=''
+
+class QuestionRecord(BaseModel):
+    id:QuestionId
+    label:str=Field(min_length=1)
+
+class ClaimRecord(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    id:str=Field(min_length=1)
+    question:QuestionId
+    label:str=Field(min_length=1)
+    value:str=Field(min_length=1)
+    unit:str|None=None
+    time:str=Field(min_length=1)
+    nature:ClaimNature
+    scope:str=Field(min_length=1)
+    stage:SourceStage
+    asserted_by:AssertedBy
+    approximation:ApproximationKind
+    review_status:ReviewStatus
+    review_note:str|None=None
+    issue_ids:list[str]=Field(default_factory=list)
+    citations:list[CitationRecord]=Field(min_length=1)
+
+class InterpretationRecord(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    id:str=Field(min_length=1)
+    text:str=Field(min_length=1)
+    citations:list[CitationRecord]=Field(default_factory=list)
+
+class IssueRecord(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    id:str=Field(min_length=1)
+    title:str=Field(min_length=1)
+    priority:int=Field(ge=1)
+    status:IssueStatus
+    needed:str=Field(min_length=1)
+
+class SiteFactSample(BaseModel):
+    model_config=ConfigDict(extra='allow')
+    case_no:str=Field(min_length=1)
+    as_of:str=Field(min_length=1)
+    acquired:str=Field(min_length=1)
+    provenance:str=Field(min_length=1)
+    sources:dict[str,SourceRecord]
+    questions:list[QuestionRecord]
+    claims:list[ClaimRecord]
+    interpretations:list[InterpretationRecord]
+    issues:list[IssueRecord]
+
+    @model_validator(mode='after')
+    def check_references(self):
+        ids=[c.id for c in self.claims]
+        if len(ids)!=len(set(ids)):raise ValueError('場地資料編號重複')
+        issue_ids={i.id for i in self.issues}
+        for claim in self.claims:
+            if not set(claim.issue_ids)<=issue_ids:raise ValueError('未知待查事項：'+claim.id)
+        for row in [*self.claims,*self.interpretations]:
+            for c in row.citations:
+                if c.source not in self.sources:raise ValueError('未知來源：'+row.id)
+                fmt=self.sources[c.source].format
+                if fmt=='json' and (not c.json_path or c.page is not None):
+                    raise ValueError('JSON 引用必須提供 json_path 且不含 page：'+row.id)
+                if fmt=='pdf' and c.page is None:
+                    raise ValueError('PDF 引用必須提供 page：'+row.id)
+        return self
+
+def validate_sample(data):
+    """Validate raw site-fact sample dict against typed domain schema."""
+    SiteFactSample.model_validate(data)
+    return data
 
 @lru_cache(maxsize=1)
 def _sample():
     data=json.loads(SAMPLE.read_text(encoding='utf-8'))
-    ids=[c['id'] for c in data['claims']]
-    if len(ids)!=len(set(ids)):raise ValueError('場地資料編號重複')
-    issues={i['id'] for i in data['issues']}
-    for claim in data['claims']:
-        if claim['question'] not in QUESTIONS:raise ValueError('未知研究問題：'+claim['id'])
-        if not set(claim['issue_ids'])<=issues:raise ValueError('未知待查事項：'+claim['id'])
-        for c in claim['citations']:
-            if c['source'] not in data['sources']:raise ValueError('未知來源：'+claim['id'])
-    return data
+    return validate_sample(data)
 
 def load_sample():
     """The immutable sample with source identity copied into every citation."""
