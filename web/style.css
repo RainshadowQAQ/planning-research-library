@@ -796,3 +796,20 @@ body.resizing {
   background: #fbf3df;
   color: #6b5320;
 }
+
+.district-wrap { display: flex; flex-direction: column; gap: 16px; padding-bottom: 32px; }
+.district-card { background: #fff; border: 1px solid #e2e5ea; border-radius: 10px; padding: 14px 16px; }
+.district-card h2 { margin: 0 0 10px; font-size: 16px; }
+.district-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.district-form input { flex: 1 1 160px; }
+.district-actions { display: flex; gap: 8px; margin: 10px 0; }
+.zone-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.zone-chip { font-size: 13px; padding: 4px 9px; }
+.dist-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid #eef0f3; cursor: pointer; }
+.dist-row:hover { background: #f5f7fa; }
+.dist-case { font-weight: 600; min-width: 96px; }
+.dist-use { flex: 1 1 240px; font-size: 14px; }
+.table-scroll { overflow-x: auto; margin-top: 8px; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compare-table th, .compare-table td { border: 1px solid #e2e5ea; padding: 8px; vertical-align: top; text-align: left; }
+.compare-table th { background: #f4f6f9; white-space: nowrap; }

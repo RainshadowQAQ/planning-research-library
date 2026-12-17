@@ -3,6 +3,7 @@ import { Reader } from "./reader.js";
 import { renderSiteFacts, renderSiteFactsUnavailable } from "./site-facts.js";
 import { renderPrecedents } from "./precedents.js";
 import { renderLean } from "./lean.js";
+import { initDistrictWorkbench } from "./district.js";
 const today = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Hong_Kong",
   year: "numeric",
@@ -149,6 +150,8 @@ function renderFolders() {
     .forEach((b) => (b.onclick = () => selectFolder(b.dataset.folder)));
 }
 async function render(restore) {
+  $("district-view").hidden = true;
+  $("district-toggle").classList.remove("primary");
   $("empty").hidden = true;
   $("workspace").hidden = false;
   renderFolders();
@@ -711,6 +714,21 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 try {
+  initDistrictWorkbench($("district-view"), {
+    onCreateFolder: (caseNo) => {
+      $("case-input").value = caseNo;
+      $("cutoff-input").value = today;
+      $("new-dialog").showModal();
+    },
+    onToast: toast,
+  });
+  $("district-toggle").onclick = () => {
+    const show = $("district-view").hidden;
+    $("district-view").hidden = !show;
+    $("workspace").hidden = show || !p;
+    $("empty").hidden = show || !!p;
+    $("district-toggle").classList.toggle("primary", show);
+  };
   ui = await getState("library");
   widths();
   const env = await api("/api/environment");
