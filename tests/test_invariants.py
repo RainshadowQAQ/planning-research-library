@@ -92,3 +92,9 @@ def test_agents_md_stays_within_context_budget():
     assert agents.exists()
     assert agents.stat().st_size<=2500,'AGENTS.md exceeded 2.5 KB context budget; move enforceable rules into tests/types.'
 
+def test_frontend_api_calls_do_not_pass_fetch_options():
+    bad=re.compile(r'\bapi\s*\([^)]*\{\s*method\s*:')
+    for js in sorted(WEB_DIR.glob('*.js')):
+        assert not bad.search(js.read_text(encoding='utf-8')),f'{js.name} double-wraps fetch options in api()'
+
+

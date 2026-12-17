@@ -42,16 +42,19 @@ ZONE_HEADING_RE=re.compile(
     r'^(COMMERCIAL(?:\s*\(\d+\))?|RESIDENTIAL\s*\(GROUP\s+[A-E]\)(?:\s*\d+)?|COMPREHENSIVE\s+DEVELOPMENT\s+AREA(?:\s*\(\d+\))?|'
     r'OTHER\s+SPECIFIED\s+USES(?:\s*\([^)]+\))?|GOVERNMENT,\s*INSTITUTION\s+OR\s+COMMUNITY(?:\s*\(\d+\))?|'
     r'OPEN\s+SPACE(?:\s*\(\d+\))?|VILLAGE\s+TYPE\s+DEVELOPMENT|GREEN\s+BELT|INDUSTRIAL(?:\s*\(GROUP\s+[A-Z]\))?|'
-    r'UNDETERMINED|COASTAL\s+PROTECTION\s+AREA|CONSERVATION\s+AREA|AGRICULTURE)\s*$',
+    r'UNDETERMINED|COASTAL\s+PROTECTION\s+AREA|CONSERVATION\s+AREA|AGRICULTURE|'
+    r'商業(?:\s*[\(（]\d+[\)）])?|住宅\s*[\(（][甲乙丙丁戊]類[\)）](?:\s*\d+)?|綜合發展區(?:\s*[\(（]\d+[\)）])?|'
+    r'其他指定用途(?:\s*[\(（][^\)）]+[\)）])?|政府、機構或社區(?:\s*[\(（]\d+[\)）])?|'
+    r'休憩用地(?:\s*[\(（]\d+[\)）])?|鄉村式發展|綠化地帶|工業(?:\s*[\(（][甲乙丙丁]類[\)）])?|未決定用途)\s*$',
     re.I,
 )
 
 RESTRICTION_PATTERNS=[
-    ('Plot Ratio / 地積比率',re.compile(r'[^.\n]{0,120}(?:plot\s+ratio|地積比率)[^.\n]{0,160}\.?',re.I)),
-    ('GFA / 總樓面面積',re.compile(r'[^.\n]{0,120}(?:gross\s+floor\s+area|\bGFA\b|總樓面面積)[^.\n]{0,160}\.?',re.I)),
-    ('Building Height (mPD)',re.compile(r'[^.\n]{0,120}\b\d+(?:\.\d+)?\s*(?:metres?\s+above\s+Principal\s+Datum|mPD)\b[^.\n]{0,140}\.?',re.I)),
-    ('Building Height (storeys / 層數)',re.compile(r'[^.\n]{0,120}\b\d+\s*(?:storeys?|層)[^.\n]{0,140}\.?',re.I)),
-    ('Site Coverage / 上蓋面積',re.compile(r'[^.\n]{0,120}(?:site\s+coverage|上蓋面積)[^.\n]{0,140}\.?',re.I)),
+    ('Plot Ratio / 地積比率',re.compile(r'[^.\n。]{0,120}(?:plot\s+ratio|地積比率)[^.\n。]{0,160}[.。]?',re.I)),
+    ('GFA / 總樓面面積',re.compile(r'[^.\n。]{0,120}(?:gross\s+floor\s+area|\bGFA\b|總樓面面積)[^.\n。]{0,160}[.。]?',re.I)),
+    ('Building Height (mPD)',re.compile(r'[^.\n。]{0,120}\b\d+(?:\.\d+)?\s*(?:metres?\s+above\s+Principal\s+Datum|mPD|主水平基準上\s*\d+(?:\.\d+)?\s*米)[^.\n。]{0,140}[.。]?',re.I)),
+    ('Building Height (storeys / 層數)',re.compile(r'[^.\n。]{0,120}\b\d+\s*(?:storeys?|層)[^.\n。]{0,140}[.。]?',re.I)),
+    ('Site Coverage / 上蓋面積',re.compile(r'[^.\n。]{0,120}(?:site\s+coverage|上蓋面積)[^.\n。]{0,140}[.。]?',re.I)),
 ]
 
 class OzpUnavailableError(Exception):pass
@@ -70,7 +73,7 @@ def _extract_restrictions(page_chunks):
         for kind,pat in RESTRICTION_PATTERNS:
             for m in pat.finditer(text):
                 excerpt=_clean_space(m.group(0).replace('\n',' '))
-                if len(excerpt)<12:continue
+                if len(excerpt)<10:continue
                 key=(kind,page_no,excerpt[:80].lower())
                 if key in seen:continue
                 seen.add(key)
@@ -80,11 +83,11 @@ def _extract_restrictions(page_chunks):
 def _parse_zone_body(name,page_chunks):
     full='\n'.join(text for _,text in page_chunks)
     intention=''
-    m_int=re.search(r'Planning\s+Intention\s*(.*?)(?:\n\s*Remarks\b|\n\s*Column\s*1\b|$)',full,re.I|re.S)
+    m_int=re.search(r'(?:Planning\s+Intention|規劃意向)\s*(.*?)(?:\n\s*(?:Remarks|備註)\b|\n\s*(?:Column\s*1|第一欄)\b|$)',full,re.I|re.S)
     if m_int:
         intention=_clean_space(m_int.group(1).replace('\n',' '))
     remarks_text=''
-    m_rem=re.search(r'\bRemarks\b\s*(.*)$',full,re.I|re.S)
+    m_rem=re.search(r'(?:\bRemarks\b|備註)\s*(.*)$',full,re.I|re.S)
     if m_rem:
         remarks_text=m_rem.group(1).strip()
 
@@ -95,12 +98,12 @@ def _parse_zone_body(name,page_chunks):
         for line in text.splitlines():
             s=line.strip()
             if not s:continue
-            if re.search(r'Column\s*1',s,re.I) and re.search(r'Column\s*2',s,re.I):
+            if (re.search(r'Column\s*1',s,re.I) and re.search(r'Column\s*2',s,re.I)) or ('第一欄' in s and '第二欄' in s):
                 in_cols=True;continue
-            if re.match(r'^(Planning\s+Intention|Remarks)\b',s,re.I):
+            if re.match(r'^(Planning\s+Intention|Remarks|規劃意向|備註)\b',s,re.I):
                 in_cols=False;continue
             if not in_cols:continue
-            if re.search(r'\(Always\s+permitted\)|\(Uses\s+that\s+may\s+be\s+permitted',s,re.I):
+            if re.search(r'\(Always\s+permitted\)|\(Uses\s+that\s+may\s+be\s+permitted|經常准許的用途|須先向城市規劃委員會申請',s,re.I):
                 continue
             parts=re.split(r'\s{2,}|\t',s)
             if len(parts)>=2:
@@ -138,7 +141,7 @@ def extract_ozp_zones(pdf_bytes,zone_query=None):
     for page_no,text in pages:
         lines=text.splitlines()
         page_heading=None
-        for line in lines[:12]:
+        for line in lines[:18]:
             cand=_clean_space(line)
             if ZONE_HEADING_RE.fullmatch(cand):
                 page_heading=cand
@@ -155,8 +158,7 @@ def extract_ozp_zones(pdf_bytes,zone_query=None):
                 current_name=page_heading
                 current_chunks=[(page_no,text)]
         elif current_name:
-            # Stop zone continuation if Explanatory Statement begins
-            if re.search(r'^\s*EXPLANATORY\s+STATEMENT\b',text,re.I|re.M):
+            if re.search(r'^\s*(?:EXPLANATORY\s+STATEMENT\b|說明書)',text,re.I|re.M):
                 sections.append(_parse_zone_body(current_name,current_chunks))
                 current_name=None;current_chunks=[]
             else:
@@ -173,11 +175,13 @@ def extract_ozp_zones(pdf_bytes,zone_query=None):
         expanded=ZONE_ALIASES.get(q,q)
         matched=[z for z in sections if q==(z['code'] or '').upper() or expanded in z['name'].upper() or q in z['name'].upper()]
 
+    fallback=[] if sections else _extract_restrictions(pages)[:40]
     return {
         'pages':len(pages),
         'zones':zone_index,
         'matched_zones':matched,
-        'all_restrictions_count':sum(len(z['highlighted_restrictions']) for z in sections),
+        'fallback_restrictions':fallback,
+        'all_restrictions_count':sum(len(z['highlighted_restrictions']) for z in sections) or len(fallback),
     }
 
 def fetch_ozp_notes(client,store,plan_no,lang='EN',zone_query=None):

@@ -813,3 +813,5 @@ body.resizing {
 .compare-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .compare-table th, .compare-table td { border: 1px solid #e2e5ea; padding: 8px; vertical-align: top; text-align: left; }
 .compare-table th { background: #f4f6f9; white-space: nowrap; }
+button.primary, .zone-chip.primary { background: #315e82; color: #fff; border-color: #315e82; }
+button.primary:hover, .zone-chip.primary:hover { background: #264c6b; }

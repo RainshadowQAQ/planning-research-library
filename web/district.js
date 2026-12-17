@@ -10,24 +10,24 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
   let lastSearch = null;
   let selected = new Set();
   let lastOzp = null;
+  let activeZoneName = null;
   let lastBrief = "";
 
   container.innerHTML = `
     <div class="district-wrap">
       <div class="district-head">
         <h1>同區申請篩選與 OZP 法定註釋</h1>
-        <p class="meta">先按地區／圖則篩出同區有用申請，再一鍵整合背景對比表與現行 OZP 分區限制。</p>
+        <p class="meta">輸入現行 OZP 編號即可列出全部法定分區與限制條款；或按地區／圖則篩出同區有用申請，一鍵整合背景對比表。</p>
       </div>
       <section class="district-card">
-        <h2>1. OZP 法定註釋分區高亮</h2>
+        <h2>1. OZP 法定註釋與分區限制高亮</h2>
         <form id="ozp-form" class="district-form">
-          <input id="ozp-plan" placeholder="現行圖則編號，例如 S/K1/30" required />
-          <input id="ozp-zone" placeholder="分區代碼或名稱，例如 C、R(A)、OU" />
+          <input id="ozp-plan" placeholder="輸入現行圖則編號，例如 S/K1/30" required />
           <select id="ozp-lang" aria-label="語言">
             <option value="EN">英文 Notes (EN)</option>
             <option value="TC">中文註釋 (TC)</option>
           </select>
-          <button type="submit" class="primary">抓取並高亮分區</button>
+          <button type="submit" class="primary">抓取並解析註釋</button>
         </form>
         <div id="ozp-result"></div>
       </section>
@@ -35,7 +35,7 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
         <h2>2. 同區規劃申請快速篩選與背景整合</h2>
         <form id="district-form" class="district-form">
           <input id="dist-query" placeholder="地區／前綴，例如 K1、A/K1/、S/K1/28" required />
-          <input id="dist-keyword" placeholder="用途關鍵字，例如 hostel / 食肆 / hotel" />
+          <input id="dist-keyword" placeholder="用途關鍵字（可留空），例如 hostel / 食肆" />
           <select id="dist-decision" aria-label="決定篩選">
             <option value="all">全部決定</option>
             <option value="approved_any">批准／附條件批准</option>
@@ -43,7 +43,7 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
             <option value="deferred">延期</option>
             <option value="unknown">未決定／未載明</option>
           </select>
-          <input id="dist-year" type="number" min="1990" max="2100" placeholder="起始年份" />
+          <input id="dist-year" type="number" min="1990" max="2100" placeholder="起始年份（可留空）" />
           <button type="submit" class="primary">搜尋同區申請</button>
         </form>
         <div id="dist-summary" class="meta"></div>
@@ -59,16 +59,23 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
 
   const q = (sel) => container.querySelector(sel);
 
-  function renderOzp(data) {
+  function renderOzp(data, selectedZone = null) {
     lastOzp = data;
-    const zones = data.matched_zones || [];
-    const chips = (data.zones || [])
-      .map(
+    activeZoneName = selectedZone;
+    const allZones = data.matched_zones || [];
+    const shownZones = selectedZone
+      ? allZones.filter((z) => z.name === selectedZone)
+      : allZones;
+
+    const chips = [
+      `<button type="button" class="zone-chip ${selectedZone === null ? "primary" : ""}" data-zone-pick="">全部分區（${esc(allZones.length)}）</button>`,
+      ...allZones.map(
         (z) =>
-          `<button type="button" class="zone-chip" data-zone-pick="${esc(z.code || z.name)}">${esc(z.code ? `${z.code} · ${z.name}` : z.name)} (p.${esc(z.start_page)})</button>`,
-      )
-      .join("");
-    const cards = zones
+          `<button type="button" class="zone-chip ${selectedZone === z.name ? "primary" : ""}" data-zone-pick="${esc(z.name)}">${esc(z.code ? `${z.code} · ${z.name}` : z.name)} (p.${esc(z.start_page)})</button>`,
+      ),
+    ].join("");
+
+    const cards = shownZones
       .map((z) => {
         const restricts = (z.highlighted_restrictions || [])
           .map(
@@ -83,17 +90,24 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
         </article>`;
       })
       .join("");
+
+    const fallback = (data.fallback_restrictions || [])
+      .map(
+        (r) =>
+          `<li><strong>${esc(r.kind)}</strong> · p.${esc(r.page)}：<q>${esc(r.excerpt)}</q></li>`,
+      )
+      .join("");
+
     q("#ozp-result").innerHTML = `
-      <div class="banner">${esc(data.plan_no)}（${esc(data.lang)}，共 ${esc(data.pages)} 頁，<a href="${esc(data.source_url)}" target="_blank" rel="noopener">官方 PDF ↗</a>）<br>${esc(data.notice)}</div>
-      <div class="zone-chips">${chips}</div>
-      ${cards || '<p class="meta">找不到相符分區，可點選上方分區標籤。</p>'}
+      <div class="banner">${esc(data.plan_no)}（${esc(data.lang)}，共 ${esc(data.pages)} 頁，<a href="${esc(data.source_url)}" target="_blank" rel="noopener">開啟官方 PDF ↗</a>）<br>${esc(data.notice)}</div>
+      ${allZones.length ? `<div class="zone-chips">${chips}</div>${cards}` : fallback ? `<h4>全文檢出的發展限制摘錄</h4><ul class="cites">${fallback}</ul>` : '<p class="meta">未能從此 PDF 文字層辨識標準分區標題，請直接點擊上方「開啟官方 PDF ↗」查閱。</p>'}
     `;
     q("#ozp-result")
       .querySelectorAll("[data-zone-pick]")
       .forEach((btn) => {
         btn.onclick = () => {
-          q("#ozp-zone").value = btn.dataset.zonePick;
-          q("#ozp-form").requestSubmit();
+          const picked = btn.dataset.zonePick || null;
+          renderOzp(lastOzp, picked);
         };
       });
   }
@@ -180,14 +194,10 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
     q("#ozp-result").innerHTML = '<p class="meta">正在抓取並解析官方 OZP Notes PDF…</p>';
     try {
       const data = await api("/api/ozp/notes", {
-        method: "POST",
-        body: JSON.stringify({
-          plan_no: q("#ozp-plan").value.trim(),
-          zone: q("#ozp-zone").value.trim() || null,
-          lang: q("#ozp-lang").value,
-        }),
+        plan_no: q("#ozp-plan").value.trim(),
+        lang: q("#ozp-lang").value,
       });
-      renderOzp(data);
+      renderOzp(data, null);
     } catch (err) {
       q("#ozp-result").innerHTML = `<p class="error">${esc(err.message)}</p>`;
     }
@@ -199,13 +209,10 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
     try {
       const yr = q("#dist-year").value.trim();
       const data = await api("/api/district/search", {
-        method: "POST",
-        body: JSON.stringify({
-          query: q("#dist-query").value.trim(),
-          keyword: q("#dist-keyword").value.trim() || null,
-          decision: q("#dist-decision").value,
-          year_from: yr ? Number(yr) : null,
-        }),
+        query: q("#dist-query").value.trim(),
+        keyword: q("#dist-keyword").value.trim() || null,
+        decision: q("#dist-decision").value,
+        year_from: yr ? Number(yr) : null,
       });
       renderSearch(data);
     } catch (err) {
@@ -218,12 +225,13 @@ export function initDistrictWorkbench(container, { onCreateFolder, onToast }) {
     if (!caseNos.length) return;
     q("#dist-compare-out").innerHTML = '<p class="meta">正在拉取各宗官方申請詳情並整合…</p>';
     try {
-      const ozpZone = lastOzp?.matched_zones?.[0]
-        ? { plan_no: lastOzp.plan_no, ...lastOzp.matched_zones[0] }
-        : null;
+      const pickedZone = activeZoneName
+        ? (lastOzp?.matched_zones || []).find((z) => z.name === activeZoneName)
+        : lastOzp?.matched_zones?.[0];
+      const ozpZone = pickedZone ? { plan_no: lastOzp.plan_no, ...pickedZone } : null;
       const data = await api("/api/district/compare", {
-        method: "POST",
-        body: JSON.stringify({ case_nos: caseNos, ozp_zone: ozpZone }),
+        case_nos: caseNos,
+        ozp_zone: ozpZone,
       });
       renderComparison(data);
     } catch (err) {
