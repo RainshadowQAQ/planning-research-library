@@ -14,7 +14,7 @@
 
 ## 核心 Harness 设计取舍
 
-为了把风险关在系统边界内，本项目把“自由推理”从核心校验链路中剥离，仅在规划中的云端接入阶段用模型做候选提取（设计细节见 [Harness 与评测设计复盘](docs/design/harness-and-eval-notes.md)）：
+为了把风险关在系统边界内，本项目把“自由推理”从核心校验链路中剥离，仅在规划中的云端接入阶段用模型做候选提取（核心不变量见 [AGENTS.md](AGENTS.md) 与 `tests/test_invariants.py`）：
 
 - **内容哈希绑定与原文高亮（`app/site_facts.py`）**：以公开申请 `A/K1/265`（尖沙咀柏丽购物大道）为样本，将 21 项场地字段与 9 项待查事项通过 `SHA-256` 绑定到官方原件。只有哈希匹配且摘录在目标页唯一出现时，点击来源才会在 PDF.js 上绘制高亮；缺件、版本不符或不在当前日期范围时，显式提示 `missing_original` / `version_mismatch` / `outside_scope`。
 - **半结构化先例提取与诚实兜底（`app/precedents.py`）**：从规划署主文件的 `Previous / Similar Application` 章节和附录表中提取申请编号、决定与日期；文句未写明决定时标为 `unknown`（未能判讀），并在界面明确提示“仅为主文件挑选的先例，非全区完整检索”。
@@ -45,7 +45,7 @@
 
 - `app/`：FastAPI 后端、官方来源检索（`research.py`）、文档库与时间范围视图（`library.py`）、场地事实绑定（`site_facts.py`）、先例解析（`precedents.py`）、规则引擎（`lean.py`）。
 - `web/`：原生 JS 前端与本地打包的 PDF.js 阅读器。
-- `docs/design/`：[Harness 与评测设计复盘](docs/design/harness-and-eval-notes.md)、[功能规格](docs/design/SPEC.md)、[验收矩阵](docs/design/acceptance.md)、[Kimi API 接入边界](docs/design/kimi-integration.md) 与 `A/K1/265` 样板文档。
+- `AGENTS.md`：经消融评测验证的精简香港规划领域不变量与验证指令。
 - `docs/research/2026-09-05-api-feasibility/`：公开官方来源测试夹具与 SHA-256 清单（`manifest.json`）。
 - `tests/`：后端单元测试与 API 集成测试。
 
@@ -67,10 +67,7 @@ bash scripts/start.sh
 
 ```sh
 .venv/bin/python -m pytest tests -q
-# 78 passed, 2 warnings
-
 for f in web/*.js; do node --check "$f"; done
-# 6 个前端脚本全部通过语法检查
 ```
 
 ## 许可与第三方声明
